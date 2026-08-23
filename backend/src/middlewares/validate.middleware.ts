@@ -1,12 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { ZodSchema, ZodError } from 'zod';
 
-/**
- * Factory middleware that validates req.body against a Zod schema.
- * Returns 400 with structured error messages if validation fails.
- *
- * Usage: router.post('/register', validate(registerSchema), register)
- */
 export const validate = (schema: ZodSchema) => {
     return (req: Request, res: Response, next: NextFunction): any => {
         try {

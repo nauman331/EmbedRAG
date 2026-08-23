@@ -6,11 +6,7 @@ const devFormat = printf(({ level, message, timestamp, stack }) => {
     return `${timestamp} [${level}]: ${stack || message}`;
 });
 
-/**
- * Structured logger with environment-aware output:
- * - Development: colorized, human-readable
- * - Production: JSON lines (compatible with Datadog, CloudWatch, Loki, etc.)
- */
+
 const logger = createLogger({
     level: process.env.LOG_LEVEL || (process.env.NODE_ENV === 'production' ? 'info' : 'debug'),
     format: combine(

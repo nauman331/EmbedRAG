@@ -6,9 +6,8 @@ import Bot from '../models/bot.model.js';
 import { generateBotResponse } from '../ai/agent.js';
 import logger from '../config/logger.js';
 
-// --- Per-socket rate limiter to prevent socket message flooding ---
-const MESSAGE_LIMIT = 20;  // max messages per window
-const WINDOW_MS = 60_000;  // 1 minute window
+const MESSAGE_LIMIT = 20;
+const WINDOW_MS = 60_000;
 
 interface RateLimitEntry {
     count: number;
@@ -31,10 +30,7 @@ const isSocketRateLimited = (socketId: string): boolean => {
     return false;
 };
 
-/**
- * Verifies a JWT Bearer token from a socket event payload.
- * Returns the decoded payload or null if invalid/expired.
- */
+
 const verifySocketToken = (token: string): { userId: string; tenantId: string } | null => {
     try {
         const secret = process.env.JWT_ACCESS_SECRET;
@@ -52,7 +48,6 @@ export const initSocketHandlers = (io: Server) => {
     io.on('connection', (socket: Socket) => {
         logger.info(`⚡ [Socket connected] ID: ${socket.id}`);
 
-        // --- Join session room ---
         socket.on('join_session', (sessionId: string) => {
             if (typeof sessionId !== 'string' || sessionId.length > 128) {
                 socket.emit('error', { message: 'Invalid session ID.' });
@@ -62,11 +57,9 @@ export const initSocketHandlers = (io: Server) => {
             logger.debug(`Socket ${socket.id} joined room: ${sessionId}`);
         });
 
-        // --- Public chat message (from end users embedded on client websites) ---
         socket.on('chat_message', async (data: { botId: string; message: string; history: any[]; sessionId: string }) => {
             const { botId, sessionId, message } = data;
 
-            // Validate input types and lengths
             if (typeof botId !== 'string' || !mongoose.Types.ObjectId.isValid(botId)) {
                 socket.emit('bot_error', { error: 'Invalid bot ID.' });
                 return;
@@ -80,7 +73,6 @@ export const initSocketHandlers = (io: Server) => {
                 return;
             }
 
-            // Rate limit per socket connection
             if (isSocketRateLimited(socket.id)) {
                 socket.emit('bot_error', { error: 'Too many messages. Please wait a moment.' });
                 return;
@@ -92,7 +84,6 @@ export const initSocketHandlers = (io: Server) => {
             try {
                 const botObjectId = new mongoose.Types.ObjectId(botId);
 
-                // Verify the bot exists
                 const bot = await Bot.findById(botObjectId).lean();
                 if (!bot) {
                     socket.emit('bot_error', { error: 'Bot not found.' });
@@ -134,17 +125,13 @@ export const initSocketHandlers = (io: Server) => {
 
             } catch (error: any) {
                 logger.error({ message: 'chat_message handler error', sessionId, error: error.message });
-                // Never send raw error.message to the client — it may contain internal details
                 socket.emit('bot_error', { error: 'I encountered an error. Please try again.' });
             }
         });
 
-        // --- Admin reply (from the admin dashboard) ---
-        // JWT token is verified on every admin message — no persistent auth state on the socket.
         socket.on('admin_chat_message', async (data: { botId: string; message: string; sessionId: string; adminToken: string }) => {
             const { botId, sessionId, message, adminToken } = data;
 
-            // --- Authenticate the admin token ---
             if (!adminToken || typeof adminToken !== 'string') {
                 socket.emit('admin_error', { error: 'Unauthorized: No token provided.' });
                 return;
@@ -156,7 +143,6 @@ export const initSocketHandlers = (io: Server) => {
                 return;
             }
 
-            // Basic input validation
             if (typeof botId !== 'string' || !mongoose.Types.ObjectId.isValid(botId)) return;
             if (typeof sessionId !== 'string' || sessionId.length > 128) return;
             if (typeof message !== 'string' || message.trim().length === 0 || message.length > 5000) return;
@@ -166,7 +152,6 @@ export const initSocketHandlers = (io: Server) => {
             try {
                 const botObjectId = new mongoose.Types.ObjectId(botId);
 
-                // Verify the admin's tenant owns this bot
                 const bot = await Bot.findById(botObjectId).lean();
                 if (!bot || bot.tenantId.toString() !== adminUser.tenantId) {
                     socket.emit('admin_error', { error: 'Unauthorized: Bot not found.' });
@@ -192,7 +177,7 @@ export const initSocketHandlers = (io: Server) => {
         });
 
         socket.on('disconnect', () => {
-            socketRateLimits.delete(socket.id); // Clean up rate limit state on disconnect
+            socketRateLimits.delete(socket.id);
             logger.info(`🔌 [Socket disconnected] ID: ${socket.id}`);
         });
     });

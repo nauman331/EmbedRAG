@@ -2,9 +2,6 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Helmet } from 'react-helmet-async';
 import logoUrl from '../assets/logo.png';
 
-/* ------------------------------------------------------------------ */
-/*  Icons — kept as inline SVG to match the existing file, no new dep  */
-/* ------------------------------------------------------------------ */
 const Icon = {
     stack: (<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>),
     bolt: (<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>),
@@ -20,9 +17,6 @@ const Icon = {
     dot: (<svg width="8" height="8" viewBox="0 0 8 8" fill="currentColor"><circle cx="4" cy="4" r="4" /></svg>),
 };
 
-/* ------------------------------------------------------------------ */
-/*  Motion-safety + reveal-on-scroll                                   */
-/* ------------------------------------------------------------------ */
 const usePrefersReducedMotion = () => {
     const [reduced, setReduced] = useState(false);
     useEffect(() => {
@@ -63,7 +57,6 @@ const FadeIn: React.FC<{ children: React.ReactNode; className?: string; delay?: 
     );
 };
 
-/* Animates a number up to `target` once its container scrolls into view */
 const useCountUp = (target: number, decimals = 0, durationMs = 1200) => {
     const ref = useRef<HTMLSpanElement>(null);
     const [value, setValue] = useState(0);
@@ -95,9 +88,6 @@ const useCountUp = (target: number, decimals = 0, durationMs = 1200) => {
     return { ref, value };
 };
 
-/* ------------------------------------------------------------------ */
-/*  Signature section — the cache ledger demo                          */
-/* ------------------------------------------------------------------ */
 type LedgerRow = { id: number; q: string; status: 'pending' | 'miss' | 'hit'; latency: number; cost: number };
 
 const SCRIPT: Omit<LedgerRow, 'status'>[] = [
@@ -279,9 +269,6 @@ const navLinks = [
     { href: '#faq', label: 'FAQ' },
 ];
 
-/* ------------------------------------------------------------------ */
-/*  Small interactive pieces                                           */
-/* ------------------------------------------------------------------ */
 const StatBlock: React.FC<{ value: number; suffix: string; label: string }> = ({ value, suffix, label }) => {
     const { ref, value: current } = useCountUp(value, 0);
     return (
@@ -323,9 +310,6 @@ const AccordionItem: React.FC<{ q: string; a: string; open: boolean; onToggle: (
     </div>
 );
 
-/* ------------------------------------------------------------------ */
-/*  Page                                                                */
-/* ------------------------------------------------------------------ */
 export const LandingPage: React.FC = () => {
     const [mobileOpen, setMobileOpen] = useState(false);
     const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -403,7 +387,7 @@ export const LandingPage: React.FC = () => {
                     {/* Glowing Orbs */}
                     <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] sm:w-[600px] sm:h-[600px] bg-emerald-400/20 rounded-full blur-[80px] sm:blur-[100px] pointer-events-none animate-float opacity-70 z-0"></div>
                     <div className="absolute top-1/4 left-1/3 w-[200px] h-[200px] sm:w-[300px] sm:h-[300px] bg-emerald-300/20 rounded-full blur-[60px] sm:blur-[80px] pointer-events-none animate-float opacity-50 z-0" style={{ animationDelay: '2s' }}></div>
-                    
+
                     <div className="relative z-10">
                         <FadeIn>
                             <span className="inline-flex items-center gap-2 text-xs font-bold text-emerald-800 bg-emerald-100/50 backdrop-blur border border-emerald-200/60 px-4 py-2 rounded-full mb-8 shadow-sm">

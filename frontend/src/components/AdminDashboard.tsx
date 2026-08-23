@@ -44,6 +44,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ botId }) => {
     const [knowledgeSources, setKnowledgeSources] = useState<any[]>([]);
     const [isLoadingSources, setIsLoadingSources] = useState(false);
 
+    const [knowledgeTab, setKnowledgeTab] = useState<'file' | 'url' | 'text'>('file');
+    const [urlInput, setUrlInput] = useState('');
+    const [textInputTitle, setTextInputTitle] = useState('');
+    const [textInputBody, setTextInputBody] = useState('');
+
     const [analyticsData, setAnalyticsData] = useState<any>(null);
     const [leads, setLeads] = useState<any[]>([]);
 
@@ -180,28 +185,54 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ botId }) => {
     };
 
     const handleUpload = async () => {
-        if (!file) return;
-
         setIsUploading(true);
         setUploadStatus(null);
 
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('botId', botId);
-
         try {
-            const response = await fetchWithAuth(`${API_URL}/api/knowledge/upload`, {
-                method: 'POST',
-                body: formData,
-            });
+            let url = '';
+            let options: RequestInit = {};
 
+            if (knowledgeTab === 'file') {
+                if (!file) { setIsUploading(false); return; }
+                const formData = new FormData();
+                formData.append('file', file);
+                formData.append('botId', botId);
+                url = `${API_URL}/api/knowledge/upload`;
+                options = { method: 'POST', body: formData };
+            } else if (knowledgeTab === 'url') {
+                if (!urlInput) { setIsUploading(false); return; }
+                url = `${API_URL}/api/knowledge/url`;
+                options = {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ botId, url: urlInput })
+                };
+            } else if (knowledgeTab === 'text') {
+                if (!textInputTitle || !textInputBody) { setIsUploading(false); return; }
+                url = `${API_URL}/api/knowledge/text`;
+                options = {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ botId, title: textInputTitle, text: textInputBody })
+                };
+            }
+
+            const response = await fetchWithAuth(url, options);
             const data = await response.json();
 
-            if (!response.ok) throw new Error(data.error || 'Failed to upload document');
+            if (!response.ok) throw new Error(data.error || 'Failed to process document');
 
             setUploadStatus({ type: 'success', message: `Success! Created ${data.chunksCreated} vector chunks.` });
-            setFile(null);
-            if (fileInputRef.current) fileInputRef.current.value = '';
+
+            if (knowledgeTab === 'file') {
+                setFile(null);
+                if (fileInputRef.current) fileInputRef.current.value = '';
+            } else if (knowledgeTab === 'url') {
+                setUrlInput('');
+            } else if (knowledgeTab === 'text') {
+                setTextInputTitle('');
+                setTextInputBody('');
+            }
 
             fetchKnowledgeSources();
         } catch (error: any) {
@@ -404,31 +435,60 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ botId }) => {
                         <div className="space-y-6">
                             <div className="bg-white rounded-3xl shadow-xl shadow-slate-200/40 p-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
                                 <h2 className="text-2xl font-bold text-slate-800 mb-2">Train your AI</h2>
-                                <p className="text-slate-500 mb-8">Upload documents to expand your bot's knowledge base. It will use this context to answer customer queries.</p>
+                                <p className="text-slate-500 mb-6">Upload documents, link to websites, or paste text to expand your bot's knowledge base.</p>
 
-                                <div className="border-2 border-dashed border-slate-200 bg-[#f8fafc] rounded-2xl p-10 flex flex-col items-center justify-center text-center transition-all hover:bg-emerald-50/50 hover:border-emerald-300">
-                                    <div className="w-16 h-16 bg-white text-emerald-600 rounded-full flex items-center justify-center mb-4 shadow-sm border border-slate-100">
-                                        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                                    </div>
-                                    <h3 className="text-lg font-semibold text-slate-700 mb-1">Upload PDF Document</h3>
-                                    <p className="text-sm text-slate-500 mb-6 max-w-sm">Drag and drop your file here, or click the button below to browse your computer.</p>
-                                    <input type="file" accept="application/pdf" onChange={handleFileChange} ref={fileInputRef} className="hidden" id="file-upload" />
-                                    <label htmlFor="file-upload" className="bg-emerald-600 text-white px-8 py-3 rounded-xl font-bold cursor-pointer hover:bg-emerald-700 transition-all shadow-md shadow-emerald-600/20">
-                                        {file ? 'Change File' : 'Browse Files'}
-                                    </label>
-
-                                    {file && (
-                                        <div className="mt-6 flex items-center gap-3 bg-white px-5 py-4 rounded-xl border border-slate-100 shadow-sm w-full max-w-md">
-                                            <div className="w-10 h-10 bg-emerald-50 rounded-lg flex items-center justify-center shrink-0 text-emerald-600">
-                                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                                            </div>
-                                            <div className="flex-1 min-w-0 text-left">
-                                                <p className="text-sm font-bold text-slate-700 truncate">{file.name}</p>
-                                                <p className="text-xs text-slate-500 font-medium">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
-                                            </div>
-                                        </div>
-                                    )}
+                                <div className="flex gap-2 mb-6 bg-slate-50 p-1.5 rounded-2xl border border-slate-100">
+                                    <button onClick={() => setKnowledgeTab('file')} className={`flex-1 py-2.5 px-4 rounded-xl font-bold text-sm transition-all ${knowledgeTab === 'file' ? 'bg-white shadow-sm text-emerald-600' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'}`}>File Upload</button>
+                                    <button onClick={() => setKnowledgeTab('url')} className={`flex-1 py-2.5 px-4 rounded-xl font-bold text-sm transition-all ${knowledgeTab === 'url' ? 'bg-white shadow-sm text-emerald-600' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'}`}>Website URL</button>
+                                    <button onClick={() => setKnowledgeTab('text')} className={`flex-1 py-2.5 px-4 rounded-xl font-bold text-sm transition-all ${knowledgeTab === 'text' ? 'bg-white shadow-sm text-emerald-600' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'}`}>Raw Text</button>
                                 </div>
+
+                                {knowledgeTab === 'file' && (
+                                    <div className="border-2 border-dashed border-slate-200 bg-[#f8fafc] rounded-2xl p-10 flex flex-col items-center justify-center text-center transition-all hover:bg-emerald-50/50 hover:border-emerald-300">
+                                        <div className="w-16 h-16 bg-white text-emerald-600 rounded-full flex items-center justify-center mb-4 shadow-sm border border-slate-100">
+                                            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                                        </div>
+                                        <h3 className="text-lg font-semibold text-slate-700 mb-1">Upload Document</h3>
+                                        <p className="text-sm text-slate-500 mb-6 max-w-sm">Supports PDF, TXT, CSV, and DOCX files up to 10MB.</p>
+                                        <input type="file" accept=".pdf,.txt,.csv,.docx" onChange={handleFileChange} ref={fileInputRef} className="hidden" id="file-upload" />
+                                        <label htmlFor="file-upload" className="bg-emerald-600 text-white px-8 py-3 rounded-xl font-bold cursor-pointer hover:bg-emerald-700 transition-all shadow-md shadow-emerald-600/20">
+                                            {file ? 'Change File' : 'Browse Files'}
+                                        </label>
+
+                                        {file && (
+                                            <div className="mt-6 flex items-center gap-3 bg-white px-5 py-4 rounded-xl border border-slate-100 shadow-sm w-full max-w-md">
+                                                <div className="w-10 h-10 bg-emerald-50 rounded-lg flex items-center justify-center shrink-0 text-emerald-600">
+                                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                                                </div>
+                                                <div className="flex-1 min-w-0 text-left">
+                                                    <p className="text-sm font-bold text-slate-700 truncate">{file.name}</p>
+                                                    <p className="text-xs text-slate-500 font-medium">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                {knowledgeTab === 'url' && (
+                                    <div className="bg-[#f8fafc] rounded-2xl p-6 border border-slate-200">
+                                        <label className="block text-sm font-bold text-slate-700 mb-2">Website URL</label>
+                                        <input type="url" placeholder="https://example.com/about" value={urlInput} onChange={(e) => setUrlInput(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all" />
+                                        <p className="text-xs text-slate-500 mt-2">Enter a single webpage URL. The AI will scrape and learn from the text content on the page.</p>
+                                    </div>
+                                )}
+
+                                {knowledgeTab === 'text' && (
+                                    <div className="bg-[#f8fafc] rounded-2xl p-6 border border-slate-200 space-y-4">
+                                        <div>
+                                            <label className="block text-sm font-bold text-slate-700 mb-2">Title / Reference Name</label>
+                                            <input type="text" placeholder="e.g. Return Policy FAQ" value={textInputTitle} onChange={(e) => setTextInputTitle(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all" />
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-bold text-slate-700 mb-2">Content</label>
+                                            <textarea placeholder="Paste your text here..." value={textInputBody} onChange={(e) => setTextInputBody(e.target.value)} rows={5} className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all resize-none"></textarea>
+                                        </div>
+                                    </div>
+                                )}
 
                                 <div className="mt-8 flex items-center justify-between border-t border-slate-100 pt-8">
                                     <div>
@@ -440,8 +500,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ botId }) => {
                                     </div>
                                     <button
                                         onClick={handleUpload}
-                                        disabled={!file || isUploading}
-                                        className={`flex items-center gap-2 px-8 py-3 rounded-xl font-bold transition-all ${!file || isUploading ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-slate-900 text-white hover:bg-slate-800 shadow-md'}`}
+                                        disabled={isUploading || (knowledgeTab === 'file' && !file) || (knowledgeTab === 'url' && !urlInput) || (knowledgeTab === 'text' && (!textInputTitle || !textInputBody))}
+                                        className={`flex items-center gap-2 px-8 py-3 rounded-xl font-bold transition-all ${isUploading || (knowledgeTab === 'file' && !file) || (knowledgeTab === 'url' && !urlInput) || (knowledgeTab === 'text' && (!textInputTitle || !textInputBody)) ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-slate-900 text-white hover:bg-slate-800 shadow-md'}`}
                                     >
                                         {isUploading ? 'Processing...' : 'Process Document'}
                                     </button>
@@ -473,8 +533,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ botId }) => {
                                                 knowledgeSources.map(source => (
                                                     <tr key={source._id} className="hover:bg-slate-50/50 transition-colors">
                                                         <td className="px-8 py-5 font-bold text-slate-800 flex items-center gap-3">
-                                                            <div className="w-8 h-8 rounded-lg bg-red-50 text-red-500 flex items-center justify-center shrink-0">
-                                                                <svg width="16" height="16" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clipRule="evenodd"></path></svg>
+                                                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${source.type === 'URL' ? 'bg-blue-50 text-blue-500' : source.type === 'TEXT' ? 'bg-slate-100 text-slate-500' : source.type === 'CSV' ? 'bg-emerald-50 text-emerald-500' : 'bg-red-50 text-red-500'}`}>
+                                                                {source.type === 'URL' ? (
+                                                                    <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+                                                                ) : source.type === 'TEXT' ? (
+                                                                    <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+                                                                ) : (
+                                                                    <svg width="16" height="16" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clipRule="evenodd"></path></svg>
+                                                                )}
                                                             </div>
                                                             {source.sourceName}
                                                         </td>
@@ -981,7 +1047,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ botId }) => {
                     )}
                 </main>
             </div>
-            
+
             {/* Mobile Bottom Navigation */}
             <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-50 px-2 py-2 flex justify-between items-center shadow-[0_-4px_20px_rgba(0,0,0,0.05)] overflow-x-auto">
                 {navItems.map((item) => (
@@ -990,10 +1056,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ botId }) => {
                         onClick={() => setActiveTab(item.id as any)}
                         className={`flex flex-col flex-shrink-0 items-center justify-center w-12 h-12 rounded-xl transition-all ${activeTab === item.id ? 'text-emerald-600 bg-emerald-50' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`}
                     >
-                        {React.cloneElement(item.icon as any, { 
-                            width: "20", 
+                        {React.cloneElement(item.icon as any, {
+                            width: "20",
                             height: "20",
-                            strokeWidth: activeTab === item.id ? "2.5" : "2" 
+                            strokeWidth: activeTab === item.id ? "2.5" : "2"
                         })}
                     </button>
                 ))}

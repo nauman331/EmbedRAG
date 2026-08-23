@@ -20,7 +20,6 @@ export const Auth: React.FC<AuthProps> = ({ onLoginSuccess }) => {
         e.preventDefault();
         setError('');
 
-        // Client-side validation before hitting the server
         if (!isLogin) {
             if (companyName.trim().length === 0) {
                 return setError('Company name is required.');
@@ -50,7 +49,7 @@ export const Auth: React.FC<AuthProps> = ({ onLoginSuccess }) => {
 
             let data: any = {};
             const text = await res.text();
-            
+
             if (text) {
                 try {
                     data = JSON.parse(text);

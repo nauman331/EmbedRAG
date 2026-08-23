@@ -31,7 +31,6 @@ const App: React.FC = () => {
         if (bots && bots.length > 0) {
           setActiveBotId(bots[0]._id);
         } else {
-          // If no bots exist, automatically create a default one
           const createRes = await fetchAuthApi('/api/bots', { method: 'POST' });
           if (createRes.ok) {
             const newBot = await createRes.json();
@@ -48,7 +47,6 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const attemptSilentLogin = async () => {
-      // Widget routes don't need authentication — skip the auth attempt
       if (window.location.pathname.startsWith('/widget/')) {
         setIsInitializing(false);
         return;
@@ -67,7 +65,7 @@ const App: React.FC = () => {
           const payload = JSON.parse(atob(data.accessToken.split('.')[1]));
           setUser({ id: payload.userId, tenantId: payload.tenantId });
 
-          await fetchUserBots(); // Load bots after silent login
+          await fetchUserBots();
         }
       } catch (e) {
         console.log("No active session found.");

@@ -11,8 +11,6 @@ backend/dist/
 backend/build/
 
 # Environment files
-.env
-.env.*
 !.env.example
 frontend/.env.local
 frontend/.env.*.local
@@ -33,6 +31,6 @@ pnpm-debug.log*
 frontend/.vite/
 
 # Editor / OS files
-.vscode/
 .DS_Store
 Thumbs.db
+config.bat

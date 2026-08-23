@@ -3,7 +3,7 @@ import mongoose, { Schema, Document, Types } from 'mongoose';
 export interface IKnowledgeSource extends Document {
     botId: Types.ObjectId;
     tenantId: Types.ObjectId;
-    type: 'PDF' | 'URL' | 'TEXT';
+    type: 'PDF' | 'URL' | 'TEXT' | 'CSV' | 'DOCX';
     sourceName: string;
     status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
     chunkCount: number;
@@ -27,7 +27,7 @@ const KnowledgeSourceSchema: Schema = new Schema(
         },
         type: {
             type: String,
-            enum: ['PDF', 'URL', 'TEXT'],
+            enum: ['PDF', 'URL', 'TEXT', 'CSV', 'DOCX'],
             required: true,
         },
         sourceName: {

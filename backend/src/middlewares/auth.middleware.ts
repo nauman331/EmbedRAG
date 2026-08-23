@@ -9,9 +9,6 @@ export interface AuthRequest extends Request {
     };
 }
 
-/**
- * Verifies a Bearer JWT access token. Attaches decoded user info to req.user.
- */
 export const requireAuth = (req: AuthRequest, res: Response, next: NextFunction): any => {
     const authHeader = req.headers.authorization || req.headers.Authorization;
 
@@ -33,10 +30,6 @@ export const requireAuth = (req: AuthRequest, res: Response, next: NextFunction)
     }
 };
 
-/**
- * Verifies the authenticated user's tenant owns the bot specified in req.params.id or req.params.botId.
- * Must be used AFTER requireAuth.
- */
 export const requireBotOwnership = async (req: AuthRequest, res: Response, next: NextFunction): Promise<any> => {
     try {
         const botId = req.params.id || req.params.botId;
@@ -50,7 +43,6 @@ export const requireBotOwnership = async (req: AuthRequest, res: Response, next:
         }
 
         if (bot.tenantId.toString() !== req.user?.tenantId) {
-            // Return 404 instead of 403 to avoid leaking that the resource exists
             return res.status(404).json({ error: 'Bot not found.' });
         }
 

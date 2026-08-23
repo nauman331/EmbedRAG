@@ -5,8 +5,6 @@ import remarkGfm from 'remark-gfm';
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL;
 
-// Read the allowed parent origin from the URL query param injected by the embed script.
-// Falls back to '*' only when the widget is loaded directly (not via iframe embed).
 const getParentOrigin = (): string => {
     try {
         const params = new URLSearchParams(window.location.search);
@@ -45,11 +43,9 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
     primaryColor = '#059669',
     welcomeMessage = 'Hi there! How can I help you today?'
 }) => {
-    // Detect if the widget is embedded in an iframe on another site
     const isEmbedded = window.self !== window.top;
     const widgetPosition = getPositionParam();
 
-    // --- Standard Chat States ---
     const [isOpen, setIsOpen] = useState(false);
     const [messages, setMessages] = useState<Message[]>([
         { role: 'bot', content: welcomeMessage }
@@ -58,12 +54,10 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
     const [isLoading, setIsLoading] = useState(false);
     const [isFocused, setIsFocused] = useState(false);
 
-    // --- Voice AI States & Refs ---
     const [isListening, setIsListening] = useState(false);
     const [voiceModeEnabled, setVoiceModeEnabled] = useState(false);
     const accumulatedResponseRef = useRef('');
 
-    // We use a ref to track voice mode inside the socket listener without causing reconnects
     const voiceModeRef = useRef(voiceModeEnabled);
     useEffect(() => {
         voiceModeRef.current = voiceModeEnabled;
@@ -73,7 +67,6 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
         const storedId = localStorage.getItem('embedai_session_id');
         if (storedId) return storedId;
 
-        // Use cryptographically secure UUID
         const newId = crypto.randomUUID();
         localStorage.setItem('embedai_session_id', newId);
         return newId;
@@ -92,7 +85,6 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
         if (!('speechSynthesis' in window)) return;
         window.speechSynthesis.cancel();
 
-        // Remove markdown, emojis, and formatting for a cleaner voice output
         const cleanText = text
             .replace(/[*#_`~]/g, '')
             .replace(/([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDD10-\uDDFF])/g, '');
@@ -104,13 +96,11 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
     useEffect(() => {
         socketRef.current = io(SOCKET_URL);
 
-        // Join the specific room for this session
         socketRef.current.emit('join_session', sessionId);
 
         socketRef.current.on('bot_response_chunk', (data: { chunk: string }) => {
             setIsLoading(false);
 
-            // Track the full response for TTS
             accumulatedResponseRef.current += data.chunk;
 
             setMessages((prev) => {
@@ -131,7 +121,6 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
         socketRef.current.on('bot_response_done', () => {
             console.log('Bot response completed.');
 
-            // Speak the response if voice mode is currently enabled
             if (voiceModeRef.current && accumulatedResponseRef.current) {
                 speakText(accumulatedResponseRef.current);
             }
@@ -344,7 +333,6 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
                                                 <span className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce"></span>
                                             </span>
                                         ) : msg.role === 'bot' ? (
-                                            /* ✨ NEW: Render Markdown for Bot messages ✨ */
                                             <ReactMarkdown
                                                 remarkPlugins={[remarkGfm]}
                                                 components={{
@@ -363,7 +351,6 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({
                                                 {msg.content}
                                             </ReactMarkdown>
                                         ) : (
-                                            /* User messages remain plain text */
                                             msg.content
                                         )}
                                     </div>

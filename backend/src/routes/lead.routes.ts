@@ -4,7 +4,6 @@ import { requireAuth, requireBotOwnership } from '../middlewares/auth.middleware
 
 const router = Router();
 
-// Leads contain PII — always require auth and ownership verification
 router.get('/:botId', requireAuth, requireBotOwnership, getLeads);
 
 export default router;

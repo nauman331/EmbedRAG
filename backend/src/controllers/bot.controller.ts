@@ -37,7 +37,7 @@ export const createWorkspaceBot = async (req: AuthRequest, res: Response): Promi
     try {
         const tenantId = req.user?.tenantId;
         const tenant = await Tenant.findById(tenantId);
-        
+
         if (!tenant) return res.status(404).json({ error: 'Tenant not found.' });
 
         const existingBotsCount = await Bot.countDocuments({ tenantId });
@@ -62,10 +62,6 @@ export const createWorkspaceBot = async (req: AuthRequest, res: Response): Promi
     }
 };
 
-/**
- * Returns the bot config. API keys are NEVER returned — the frontend
- * should only show masked indicators (e.g. "Key configured ✓").
- */
 export const getBotConfig = async (req: AuthRequest, res: Response): Promise<any> => {
     try {
         const botId = req.params.id;
@@ -77,7 +73,6 @@ export const getBotConfig = async (req: AuthRequest, res: Response): Promise<any
 
         const tenant = await Tenant.findById(bot.tenantId);
 
-        // Mask API keys — indicate whether they are configured, never expose the raw value
         const maskedApiKeys = {
             openai: tenant?.apiKeys?.openai ? '****configured****' : '',
             anthropic: tenant?.apiKeys?.anthropic ? '****configured****' : '',
@@ -126,7 +121,6 @@ export const updateBotConfig = async (req: AuthRequest, res: Response): Promise<
             return res.status(404).json({ error: 'Bot not found.' });
         }
 
-        // Only update API keys if explicitly provided and non-empty (don't wipe existing keys with masked values)
         if (apiKeys) {
             const keyUpdate: Record<string, string> = {};
             if (apiKeys.openai && !apiKeys.openai.includes('****')) keyUpdate['apiKeys.openai'] = apiKeys.openai;
@@ -153,14 +147,12 @@ export const getEmbedScript = async (req: Request, res: Response): Promise<any> 
         const botId = req.params.id;
         const frontendUrl = process.env.FRONTEND_URL;
 
-        // Fetch bot to get position setting
         const bot = await Bot.findById(botId);
         if (!bot) {
             return res.status(404).send('console.error("EmbedAI: Bot not found");');
         }
         const position = bot.position || 'bottom-right';
 
-        // The script validates postMessage origin to prevent cross-origin spoofing
         const script = `
             (function() {
                 var allowedOrigin = '${frontendUrl}';
@@ -215,9 +207,6 @@ export const getEmbedScript = async (req: Request, res: Response): Promise<any> 
     }
 };
 
-/**
- * Returns REAL analytics derived from MongoDB data (not mock values).
- */
 export const getBotAnalytics = async (req: Request, res: Response): Promise<any> => {
     try {
         const botId = String(req.params.id);
@@ -227,7 +216,6 @@ export const getBotAnalytics = async (req: Request, res: Response): Promise<any>
             SemanticCache.countDocuments({ botId: botObjectId }),
             Conversation.countDocuments({ botId: botObjectId }),
 
-            // Real per-day query aggregation for the last 7 days
             Conversation.aggregate([
                 {
                     $match: {
@@ -245,7 +233,6 @@ export const getBotAnalytics = async (req: Request, res: Response): Promise<any>
             ])
         ]);
 
-        // Fill in any missing days in the last 7 days with 0
         const last7Days = Array.from({ length: 7 }).map((_, i) => {
             const date = new Date(Date.now() - (6 - i) * 24 * 60 * 60 * 1000);
             return date.toISOString().split('T')[0];
@@ -255,7 +242,7 @@ export const getBotAnalytics = async (req: Request, res: Response): Promise<any>
         const formattedChartData = last7Days.map(day => ({
             day: new Date(day).toLocaleDateString('en-US', { weekday: 'short' }),
             queries: chartDataMap.get(day) || 0,
-            cacheHits: 0 // Per-day cache hits require a separate aggregation; total shown in stats
+            cacheHits: 0
         }));
 
         const savedCost = (cacheHits * 0.002).toFixed(4);

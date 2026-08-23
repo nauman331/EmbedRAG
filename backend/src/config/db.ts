@@ -12,9 +12,9 @@ export const connectDB = async (): Promise<void> => {
         logger.info('[MongoDB]: Attempting connection...');
 
         const conn = await mongoose.connect(mongoURI, {
-            maxPoolSize: 20,       // Handle concurrent AI workloads (default is 5 — too low)
-            serverSelectionTimeoutMS: 10000, // Fail fast if Atlas is unreachable
-            socketTimeoutMS: 45000,          // Allow long-running aggregations
+            maxPoolSize: 20,
+            serverSelectionTimeoutMS: 10000,
+            socketTimeoutMS: 45000,
         });
 
         logger.info(`[MongoDB]: Connected to cluster: ${conn.connection.host}`);

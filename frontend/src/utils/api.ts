@@ -21,7 +21,6 @@ export const fetchWithAuth = async (url: string, options: RequestInit = {}): Pro
             ...options.headers as Record<string, string>
         };
 
-        // Do not force application/json for FormData, as the browser must set the boundary automatically
         if (!(options.body instanceof FormData) && !headers['Content-Type'] && !headers['content-type']) {
             headers['Content-Type'] = 'application/json';
         }
@@ -56,7 +55,7 @@ export const fetchWithAuth = async (url: string, options: RequestInit = {}): Pro
             const newToken = await refreshPromise;
             response = await fetch(url, { ...options, headers: makeHeaders(newToken) });
         } catch (error) {
-            // Already handled by the promise catch, just let it bubble or ignore
+            console.error("Session expired or revoked.", error);
         }
     }
 

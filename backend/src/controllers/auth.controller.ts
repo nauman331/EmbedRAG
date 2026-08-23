@@ -10,7 +10,6 @@ import RefreshToken, { IRefreshToken } from '../models/refreshtoken.model.js';
 import * as UAParserPackage from 'ua-parser-js';
 import logger from '../config/logger.js';
 
-// --- Input Validation Schemas ---
 export const registerSchema = z.object({
     email: z.string().email('Invalid email format.'),
     password: z.string().min(8, 'Password must be at least 8 characters.').max(128, 'Password is too long.'),
@@ -25,10 +24,7 @@ export const loginSchema = z.object({
 const getAccessSecret = () => process.env.JWT_ACCESS_SECRET!;
 const getRefreshSecret = () => process.env.JWT_REFRESH_SECRET!;
 
-/**
- * Hash a refresh token for safe storage in MongoDB.
- * If the DB is breached, raw token values cannot be reused.
- */
+
 const hashToken = (token: string): string => {
     return crypto.createHmac('sha256', process.env.JWT_REFRESH_SECRET!).update(token).digest('hex');
 };
@@ -43,10 +39,7 @@ const setRefreshTokenCookie = (res: Response, token: string) => {
     });
 };
 
-/**
- * Extracts and sanitizes IP address from the request.
- * Trusts X-Forwarded-For only when behind a known proxy (trust proxy enabled in server.ts).
- */
+
 const extractDeviceInfo = (req: Request) => {
     const uaHeader = req.headers['user-agent'];
     const uaString = Array.isArray(uaHeader) ? uaHeader[0] : uaHeader || 'Unknown';
@@ -55,15 +48,13 @@ const extractDeviceInfo = (req: Request) => {
     const parser = new UAParser(uaString);
     const result = parser.getResult();
 
-    // req.ip is already normalized when trust proxy is set in server.ts
     let ipAddress = req.ip || 'Unknown';
 
-    // Remove IPv6 loopback prefix for cleaner display
     if (ipAddress === '::1') ipAddress = '127.0.0.1';
     if (ipAddress.startsWith('::ffff:')) ipAddress = ipAddress.replace('::ffff:', '');
 
     return {
-        userAgent: uaString.substring(0, 512), // Prevent extremely long UA strings
+        userAgent: uaString.substring(0, 512),
         ipAddress,
         deviceType: (result.device?.type || result.os?.name || 'Desktop') as string
     };
@@ -71,13 +62,11 @@ const extractDeviceInfo = (req: Request) => {
 
 export const register = async (req: Request, res: Response): Promise<any> => {
     try {
-        // Input already validated by validate.middleware before reaching here
         const { email, password, companyName } = req.body;
 
         const existingUser = await User.findOne({ email: email.toLowerCase() });
         if (existingUser) return res.status(400).json({ error: 'Email is already in use.' });
 
-        // Check if an orphaned tenant exists (e.g. from a previously failed registration)
         let tenant = await Tenant.findOne({ email: email.toLowerCase() });
         if (tenant) {
             tenant.companyName = companyName;
@@ -86,7 +75,7 @@ export const register = async (req: Request, res: Response): Promise<any> => {
             tenant = await Tenant.create({ email: email.toLowerCase(), companyName });
         }
 
-        const salt = await bcrypt.genSalt(12); // 12 rounds for production strength
+        const salt = await bcrypt.genSalt(12);
         const passwordHash = await bcrypt.hash(password, salt);
 
         await User.create({
@@ -122,7 +111,6 @@ export const login = async (req: Request, res: Response): Promise<any> => {
         const isMatch = await bcrypt.compare(password, user.passwordHash);
         if (!isMatch) return res.status(401).json({ error: 'Invalid credentials.' });
 
-        // Enforce max concurrent sessions — evict oldest if at limit
         const MAX_SESSIONS = 5;
         const activeSessionsCount = await RefreshToken.countDocuments({ userId: user._id, revoked: false });
 
@@ -148,7 +136,6 @@ export const login = async (req: Request, res: Response): Promise<any> => {
 
         const deviceInfo = extractDeviceInfo(req);
 
-        // Store only the HASH of the refresh token in DB
         await RefreshToken.create({
             userId: user._id,
             token: hashToken(refreshToken),
@@ -181,15 +168,12 @@ export const refreshTokens = async (req: Request, res: Response): Promise<any> =
     res.clearCookie('jwt_refresh', { httpOnly: true, secure: isProd, sameSite: isProd ? 'none' : 'lax' });
 
     try {
-        // Verify the JWT signature first (catches expired/tampered tokens)
         const decoded: any = jwt.verify(currentRefreshToken, getRefreshSecret());
 
-        // Look up by the HASH of the submitted token
         const hashedToken = hashToken(currentRefreshToken);
         const foundToken = await RefreshToken.findOne({ token: hashedToken });
 
         if (!foundToken || foundToken.revoked) {
-            // Token reuse detected — nuclear revocation of ALL sessions for this user
             logger.warn(`🚨 REFRESH TOKEN REUSE DETECTED for User ${decoded.userId}. Revoking ALL sessions.`);
             await RefreshToken.updateMany({ userId: decoded.userId }, { $set: { revoked: true } });
             return res.status(403).json({ error: 'Security alert: Session reuse detected. Please log in again.' });
@@ -198,7 +182,6 @@ export const refreshTokens = async (req: Request, res: Response): Promise<any> =
         const user = await User.findById(decoded.userId);
         if (!user) return res.status(401).json({ error: 'User not found.' });
 
-        // Rotate: revoke old token, issue fresh pair
         foundToken.revoked = true;
         await foundToken.save();
 

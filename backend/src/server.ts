@@ -18,7 +18,6 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
 
-// --- Environment validation on startup ---
 const REQUIRED_ENV_VARS = [
     'PORT', 'FRONTEND_URL', 'MONGO_URI',
     'JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'
@@ -31,7 +30,6 @@ for (const varName of REQUIRED_ENV_VARS) {
     }
 }
 
-// Warn about weak defaults (common mistake when copying from .env.example)
 if (
     process.env.JWT_ACCESS_SECRET === 'super_secret_access_key' ||
     process.env.JWT_REFRESH_SECRET === 'super_secret_refresh_key'
@@ -41,26 +39,22 @@ if (
 
 const app = express();
 
-// --- Security middleware ---
 app.use(helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" }
 }));
 app.use(cookieParser());
-app.set('trust proxy', 1); // Trust first proxy (required for correct IP extraction behind load balancers)
+app.set('trust proxy', 1);
 
-// --- CORS ---
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || process.env.FRONTEND_URL || '');
 
 app.use(cors({
     origin: (origin, callback) => {
-        // Allow requests with no origin (server-to-server, health checks)
         if (!origin) return callback(null, true);
 
         if (allowedOrigins.includes(origin)) {
             return callback(null, true);
         }
 
-        // Safe fallback for localhost dev environments
         if (origin.startsWith('http://localhost:')) {
             return callback(null, true);
         }
@@ -72,27 +66,21 @@ app.use(cors({
     credentials: true
 }));
 
-// --- Body parsing with size limit (prevents JSON payload DoS) ---
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
-// --- Connect to Database ---
 connectDB();
 
 const port = process.env.PORT || 5000;
 const server = http.createServer(app);
 
-// --- Rate Limiting ---
 app.use('/api', apiLimiter);
-
-// --- API Routes ---
 app.use('/api/auth', authRoutes);
 app.use('/api/knowledge', aiOperationLimiter, knowledgeRoutes);
 app.use('/api/bots', botRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api/leads', leadRoutes);
 
-// --- Health Check ---
 app.get('/api/health', async (_req: Request, res: Response) => {
     const dbStatus = mongoose.connection.readyState === 1 ? 'connected' : 'disconnected';
     const uptime = process.uptime();
@@ -108,7 +96,6 @@ app.get('/api/health', async (_req: Request, res: Response) => {
     });
 });
 
-// --- Socket.io ---
 const io = new Server(server, {
     cors: {
         origin: allowedOrigins,
@@ -117,23 +104,17 @@ const io = new Server(server, {
     }
 });
 
-// Make io accessible in controllers (for HTTP-triggered socket emissions)
 app.set('io', io);
-
-// Initialize all socket handlers
 initSocketHandlers(io);
 
-// --- Global Error Handler (must be last middleware) ---
-// Catches any errors thrown by route handlers or middleware
+
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
     logger.error({ message: 'Unhandled error', error: err.message, stack: err.stack });
 
-    // CORS errors
     if (err.message?.startsWith('CORS:')) {
         return res.status(403).json({ error: 'Cross-origin request blocked.' });
     }
 
-    // Don't leak internal error details in production
     const message = process.env.NODE_ENV === 'production'
         ? 'An unexpected error occurred. Please try again.'
         : err.message;
@@ -141,7 +122,6 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
     res.status(500).json({ error: message });
 });
 
-// --- Handle unhandled promise rejections (prevent silent crashes) ---
 process.on('unhandledRejection', (reason) => {
     logger.error({ message: 'Unhandled Promise Rejection', reason });
 });

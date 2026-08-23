@@ -15,10 +15,10 @@ import mongoose from 'mongoose';
 import Bot from '../models/bot.model.js';
 import Tenant from '../models/tenant.model.js';
 import SemanticCache from '../models/semanticcache.model.js';
+import KnowledgeSource from '../models/knowledge.model.js';
 import Lead from '../models/lead.model.js';
 import logger from '../config/logger.js';
 
-// --- LRU-style bounded caches to prevent memory leaks ---
 const MAX_CACHE_SIZE = 100;
 
 class LRUCache<K, V> extends Map<K, V> {
@@ -30,7 +30,6 @@ class LRUCache<K, V> extends Map<K, V> {
     }
 
     set(key: K, value: V): this {
-        // Evict oldest entry if at capacity
         if (this.size >= this.maxSize) {
             const firstKey = this.keys().next().value;
             if (firstKey !== undefined) this.delete(firstKey);
@@ -52,10 +51,6 @@ const getEmbeddings = (apiKey: string) => {
     return embeddingCache.get(apiKey)!;
 };
 
-/**
- * Sanitize a string to prevent prompt injection from being stored in SemanticCache
- * or being passed as part of system context.
- */
 const sanitizeForCache = (text: string): string => {
     return text
         .replace(/\bignore\s+(all\s+)?previous\s+instructions?\b/gi, '[redacted]')
@@ -80,7 +75,6 @@ export const generateBotResponse = async (botId: string, userMessage: string, se
         const embeddings = getEmbeddings(geminiKey);
         const questionEmbedding = await embeddings.embedQuery(userMessage);
 
-        // --- Semantic Cache Check ---
         const cachedResults = await SemanticCache.aggregate([
             {
                 $vectorSearch: {
@@ -113,13 +107,17 @@ export const generateBotResponse = async (botId: string, userMessage: string, se
             embeddingKey: 'embedding',
         });
 
-        // 1. Vector Retriever (Semantic Match)
         const vectorRetriever = vectorStore.asRetriever({
             k: 10,
             filter: { preFilter: { botId: { $eq: new mongoose.Types.ObjectId(botId) } } }
         });
 
-        // Initialize the Cohere Reranker
+        const knowledgeSources = await KnowledgeSource.find({ botId });
+        const sourceMap = knowledgeSources.reduce((acc, src) => {
+            acc[src._id.toString()] = src.sourceName;
+            return acc;
+        }, {} as Record<string, string>);
+
         const cohereRerank = new CohereRerank({
             apiKey: process.env.COHERE_API_KEY,
             model: 'rerank-english-v3.0',
@@ -130,37 +128,41 @@ export const generateBotResponse = async (botId: string, userMessage: string, se
             async ({ query, expandedQueries }) => {
                 logger.debug(`[RAG TOOL] Hybrid Searching: "${query}" + ${expandedQueries.length} variants`);
 
-                // 2. BM25 Retriever (Exact Keyword Match)
                 const rawDocs = await collection.find({ botId: new mongoose.Types.ObjectId(botId) }).toArray();
                 const bm25Retriever = new BM25Retriever({
-                    docs: rawDocs.map(d => new Document({ pageContent: d.text })),
+                    docs: rawDocs.map(d => new Document({
+                        pageContent: d.text,
+                        metadata: { sourceName: sourceMap[d.sourceId?.toString()] || 'Unknown' }
+                    })),
                     k: 10
                 });
 
-                // 3. Ensemble Retriever (Combines Vector + BM25)
                 const ensembleRetriever = new EnsembleRetriever({
                     retrievers: [vectorRetriever, bm25Retriever],
                     weights: [0.5, 0.5],
                 });
 
-                // Fire off all hybrid searches concurrently
                 const allResults = await Promise.all([
                     ensembleRetriever.invoke(query),
                     ...expandedQueries.map(q => ensembleRetriever.invoke(q))
                 ]);
 
-                // Deduplicate
                 const uniqueDocs = new Map<string, Document>();
-                allResults.flat().forEach((doc: Document) => uniqueDocs.set(doc.pageContent, doc));
+                allResults.flat().forEach((doc: Document) => {
+                    const srcId = doc.metadata?.sourceId?.toString();
+                    if (srcId && !doc.metadata.sourceName) {
+                        doc.metadata.sourceName = sourceMap[srcId] || 'Unknown';
+                    }
+                    uniqueDocs.set(doc.pageContent, doc);
+                });
 
                 const finalDocs = Array.from(uniqueDocs.values());
                 if (finalDocs.length === 0) return 'No relevant information found.';
 
-                // 4. Compress and Rerank with Cohere
                 logger.debug(`[RAG TOOL] Reranking ${finalDocs.length} unique chunks...`);
                 const compressedDocs = await cohereRerank.compressDocuments(finalDocs, query);
 
-                return compressedDocs.map((doc: Document) => doc.pageContent).join('\n\n');
+                return compressedDocs.map((doc: Document) => `[Source: ${doc.metadata.sourceName || 'Unknown'}]\n${doc.pageContent}`).join('\n\n---\n\n');
             },
             {
                 name: 'search_knowledge_base',
@@ -185,7 +187,6 @@ export const generateBotResponse = async (botId: string, userMessage: string, se
             }
         );
 
-        // --- LLM Selection ---
         let llmKey = '';
         if (bot.llmProvider === 'GEMINI') llmKey = geminiKey;
         else if (bot.llmProvider === 'OPENAI') llmKey = tenant.apiKeys?.openai || process.env.OPENAI_API_KEY || '';
@@ -206,7 +207,6 @@ export const generateBotResponse = async (botId: string, userMessage: string, se
             llmCache.set(cacheKey, llm);
         }
 
-        // --- Persistent checkpointer backed by MongoDB ---
         const db = mongoose.connection.db;
         const checkpointer = new MongoDBSaver({
             client: mongoose.connection.getClient() as any,
@@ -220,7 +220,7 @@ export const generateBotResponse = async (botId: string, userMessage: string, se
             prompt: (state: any) => {
                 const filteredMessages = state.messages.filter((msg: any) => msg._getType() !== 'system');
                 return [
-                    new SystemMessage(`${bot.systemPrompt}\n\nYou have tools available. ALWAYS use 'search_knowledge_base' before answering questions regarding facts, company policies, or the specific contents of an uploaded resume/CV. Do not guess.`),
+                    new SystemMessage(`${bot.systemPrompt}\n\nYou have tools available. ALWAYS use 'search_knowledge_base' before answering questions regarding facts, company policies, or the specific contents of an uploaded resume/CV. Do not guess. When using information from the knowledge base, ALWAYS cite the source using the [Source: ...] provided in the search results.`),
                     ...filteredMessages
                 ];
             }

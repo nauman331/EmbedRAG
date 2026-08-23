@@ -18,16 +18,11 @@ export const getConversations = async (req: AuthRequest, res: Response): Promise
     }
 };
 
-/**
- * Verifies the authenticated tenant owns the conversation before allowing takeover.
- * Resolves: conversation routes had no ownership check — any tenant could hijack any conversation.
- */
 export const takeOverConversation = async (req: AuthRequest, res: Response): Promise<any> => {
     try {
         const sessionId = req.params.sessionId;
         const tenantId = req.user?.tenantId;
 
-        // Find the conversation, then verify ownership via its bot
         const convo = await Conversation.findOne({ sessionId });
         if (!convo) {
             return res.status(404).json({ error: 'Conversation not found.' });
@@ -47,10 +42,6 @@ export const takeOverConversation = async (req: AuthRequest, res: Response): Pro
     }
 };
 
-/**
- * Verifies the authenticated tenant owns the conversation before allowing admin reply.
- * Resolves: conversation routes had no ownership check — any tenant could inject admin messages.
- */
 export const adminReply = async (req: AuthRequest, res: Response): Promise<any> => {
     try {
         const sessionId = req.params.sessionId;
@@ -62,7 +53,6 @@ export const adminReply = async (req: AuthRequest, res: Response): Promise<any> 
         }
         const { message } = validation.data;
 
-        // Verify ownership: resolve conversation → bot → tenant
         const convo = await Conversation.findOne({ sessionId });
         if (!convo) {
             return res.status(404).json({ error: 'Conversation not found.' });
